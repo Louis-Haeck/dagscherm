@@ -14,6 +14,7 @@
     --line: #ddd4c4;
     --night-bg: #000;
     --night-text: #5a5a5a;
+    --s: 1;               /* schaal; wordt automatisch kleiner als alles niet past */
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -29,17 +30,22 @@
 
   /* Dag */
   .head { flex: 0 0 auto; }
-  .weekday { font-size: 17vmin; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
-  .part { font-size: 10vmin; font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
-  .date { font-size: 4.5vmin; color: var(--soft); margin-top: 1.5vh; }
+  .weekday { font-size: calc(17vmin * var(--s)); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+  .part { font-size: calc(10vmin * var(--s)); font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
+  .date { font-size: calc(4.5vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; }
 
   .body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 4vh; }
-  .message { font-size: 6vmin; line-height: 1.25; max-width: 90%; }
-  .items { border-top: 0.4vmin solid var(--line); padding-top: 3vh; display: flex; flex-direction: column; gap: 2vh; }
-  .item { font-size: 5.2vmin; line-height: 1.2; display: flex; gap: 2.5vw; align-items: baseline; }
-  .when { font-weight: 700; color: var(--accent); flex: 0 0 25vmin; }
+  .message { font-size: calc(6vmin * var(--s)); line-height: 1.25; max-width: 90%; }
+  .items { border-top: 0.4vmin solid var(--line); padding-top: 3vh; display: flex; flex-direction: column; gap: 3vh; }
+  .item { display: flex; align-items: center; gap: 3.5vmin; }
+  .photo { width: calc(17vmin * var(--s)); height: calc(17vmin * var(--s)); border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--line); }
+  .photo.spacer { background: none; }
+  .itemtext { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
+  .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; }
+  .when { font-weight: 700; color: var(--accent); }
   .when.tomorrow { color: var(--soft); }
   .time { color: var(--soft); }
+  .title { font-size: calc(7.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
 
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
@@ -112,6 +118,7 @@ const vasteTijd = params.get("tijd") ? new Date(params.get("tijd")) : null;
 function nu() { return vasteTijd ? new Date(vasteTijd) : new Date(); }
 
 let events = [];
+let photos = {};   // { "Jan": "data:image/jpeg;base64,..." } — komt uit de Drive-map via het script
 
 function startVanDag(d, plus = 0) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus); return x; }
 
@@ -125,26 +132,56 @@ function voorbeeldGegevens() {
   ];
 }
 
+// Voorbeeldfoto: een gekleurde cirkel met een initiaal (geen echte foto)
+function voorbeeldFoto(letter, kleur) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${kleur}"/><text x="50" y="66" font-size="48" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif">${letter}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+// Staat de naam als los woord in de titel? ("Jan" past bij "Jan komt", niet bij "Janssens")
+function bevatNaam(titel, naam) {
+  const esc = naam.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^\\p{L}])" + esc + "([^\\p{L}]|$)", "iu").test(titel);
+}
+
+function fotoVoor(titel) {
+  // Langste naam eerst, zodat "Jan Peeters" voorrang krijgt op "Jan"
+  const namen = Object.keys(photos).sort((a, b) => b.length - a.length);
+  const naam = namen.find(n => bevatNaam(titel, n));
+  return naam ? photos[naam] : null;
+}
+
 function parse(list) {
   return (list || []).map(e => ({ title: String(e.title || "").trim(), start: new Date(e.start), end: new Date(e.end), allDay: !!e.allDay }))
                      .filter(e => e.title && !isNaN(e.start) && !isNaN(e.end));
 }
 
-function bewaar(list) { try { localStorage.setItem("dagscherm-data", JSON.stringify(list)); } catch (_) {} }
+function bewaar(json) { try { localStorage.setItem("dagscherm-data", JSON.stringify(json)); } catch (_) {} }
 function laadBewaard() { try { return JSON.parse(localStorage.getItem("dagscherm-data") || "null"); } catch (_) { return null; } }
 
+function gebruik(json) {
+  // Werkt met het nieuwe formaat {events, photos} en met een oude bewaarde lijst
+  const lijst = Array.isArray(json) ? json : json.events;
+  events = parse(lijst);
+  photos = (!Array.isArray(json) && json.photos) || {};
+}
+
 async function haalGegevens() {
-  if (!CONFIG.DATA_URL || params.get("demo")) { events = parse(voorbeeldGegevens()); return; }
+  if (!CONFIG.DATA_URL || params.get("demo")) {
+    events = parse(voorbeeldGegevens());
+    photos = { "Jan": voorbeeldFoto("J", "#7a9e8e") };
+    return;
+  }
   try {
     const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const json = await r.json();
-    events = parse(json.events);
-    bewaar(json.events);
+    gebruik(json);
+    bewaar(json);
   } catch (err) {
     // Geen internet of fout: toon de laatst gekende gegevens
     const oud = laadBewaard();
-    if (oud) events = parse(oud);
+    if (oud) gebruik(oud);
   }
 }
 
@@ -201,15 +238,39 @@ function render() {
   items.innerHTML = "";
   const voegToe = (label, e, klasse) => {
     const row = document.createElement("div"); row.className = "item";
+    const src = fotoVoor(e.title);
+    if (src) { const img = document.createElement("img"); img.className = "photo"; img.src = src; img.alt = ""; row.append(img); }
+    const tekst = document.createElement("div"); tekst.className = "itemtext";
+    const meta = document.createElement("div"); meta.className = "meta";
     const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
-    const t = document.createElement("span"); t.textContent = e.title;
-    row.append(w, t);
-    if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); row.append(tm); }
+    meta.append(w);
+    if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); meta.append(tm); }
+    const t = document.createElement("div"); t.className = "title"; t.textContent = e.title;
+    tekst.append(meta, t);
+    row.append(tekst);
     items.append(row);
   };
   vandaagLijst.forEach(e => voegToe("Vandaag", e, "today"));
   morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
+  if (items.querySelector(".photo")) {
+    items.querySelectorAll(".item").forEach(row => {
+      if (!row.querySelector(".photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
+    });
+  }
   items.classList.toggle("hidden", items.children.length === 0);
+  pasAan(day, items);
+}
+
+// Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%).
+// Past het dan nog niet, dan valt de laatste afspraak weg (meestal die van morgen).
+function pasAan(day, items) {
+  const past = () => day.scrollHeight <= day.clientHeight + 1;
+  const root = document.documentElement.style;
+  let s = 1;
+  root.setProperty("--s", s);
+  while (!past() && s > 0.7) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
+  while (!past() && items.children.length > 1) items.lastElementChild.remove();
 }
 
 (async function start() {
