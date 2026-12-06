@@ -29,23 +29,25 @@
   .screen { height: 100vh; width: 100vw; display: flex; flex-direction: column; padding: 6vh 6vw; }
 
   /* Dag */
-  .head { flex: 0 0 auto; }
-  .weekday { font-size: calc(17vmin * var(--s)); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+  /* Indeling: links boven dag/dagdeel/datum, rechts de afspraken, onderaan over de volle breedte het bericht */
+  #day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 6vw; row-gap: 4vh; }
+  .head { grid-column: 1; grid-row: 1; align-self: start; }
+  .weekday { white-space: nowrap; font-size: calc(17vmin * var(--s) * var(--w, 1)); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
   .part { font-size: calc(10vmin * var(--s)); font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
   .date { font-size: calc(4.5vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; }
 
-  .body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 4vh; }
-  .message { font-size: calc(6vmin * var(--s)); line-height: 1.25; max-width: 90%; }
-  .items { border-top: 0.4vmin solid var(--line); padding-top: 3vh; display: flex; flex-direction: column; gap: 3vh; }
+  .message { grid-column: 1 / -1; grid-row: 2; font-size: calc(6vmin * var(--s)); line-height: 1.25; border-top: 0.4vmin solid var(--line); padding-top: 3vh; }
+  .message:empty { display: none; }
+  .items { grid-column: 2; grid-row: 1; align-self: start; padding-top: 1.5vh; display: flex; flex-direction: column; gap: 4vh; min-width: 0; }
   .item { display: flex; align-items: center; gap: 3.5vmin; }
-  .photo { width: calc(17vmin * var(--s)); height: calc(17vmin * var(--s)); border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--line); }
+  .photo { width: calc(14vmin * var(--s)); height: calc(14vmin * var(--s)); border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--line); }
   .photo.spacer { background: none; }
   .itemtext { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
-  .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; }
+  .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; white-space: nowrap; }
   .when { font-weight: 700; color: var(--accent); }
   .when.tomorrow { color: var(--soft); }
   .time { color: var(--soft); }
-  .title { font-size: calc(7.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
+  .title { font-size: calc(6.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
 
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
@@ -63,10 +65,8 @@
     <div id="part" class="part"></div>
     <div id="date" class="date"></div>
   </div>
-  <div class="body">
-    <div id="message" class="message"></div>
-    <div id="items" class="items"></div>
-  </div>
+  <div id="items" class="items"></div>
+  <div id="message" class="message"></div>
 </main>
 
 <main id="night" class="screen night hidden">
@@ -265,10 +265,15 @@ function render() {
 // Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%).
 // Past het dan nog niet, dan valt de laatste afspraak weg (meestal die van morgen).
 function pasAan(day, items) {
-  const past = () => day.scrollHeight <= day.clientHeight + 1;
+  const past = () => day.scrollHeight <= day.clientHeight + 1 && day.scrollWidth <= day.clientWidth + 1;
   const root = document.documentElement.style;
   let s = 1;
   root.setProperty("--s", s);
+  // Lange dagnamen ("Donderdag") alleen zelf kleiner maken tot ze in hun kolom passen
+  const wd = document.getElementById("weekday");
+  let w = 1;
+  root.setProperty("--w", w);
+  while (wd.scrollWidth > wd.clientWidth + 1 && w > 0.6) { w = Math.round((w - 0.03) * 100) / 100; root.setProperty("--w", w); }
   while (!past() && s > 0.7) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
   while (!past() && items.children.length > 1) items.lastElementChild.remove();
 }
