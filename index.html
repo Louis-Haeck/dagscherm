@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dagscherm</title>
+<style>
+  /* ====== Kleuren en lettertype: pas hier aan ====== */
+  :root {
+    --bg: #f6f1e7;        /* warm gebroken wit */
+    --text: #2b2a28;      /* bijna zwart */
+    --soft: #6d6a64;      /* rustig grijs voor bijzaken */
+    --accent: #2f5d50;    /* donkergroen voor "Vandaag" */
+    --line: #ddd4c4;
+    --night-bg: #000;
+    --night-text: #5a5a5a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    cursor: none;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  .screen { height: 100vh; width: 100vw; display: flex; flex-direction: column; padding: 6vh 6vw; }
+
+  /* Dag */
+  .head { flex: 0 0 auto; }
+  .weekday { font-size: 17vmin; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+  .part { font-size: 10vmin; font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
+  .date { font-size: 4.5vmin; color: var(--soft); margin-top: 1.5vh; }
+
+  .body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 4vh; }
+  .message { font-size: 6vmin; line-height: 1.25; max-width: 90%; }
+  .items { border-top: 0.4vmin solid var(--line); padding-top: 3vh; display: flex; flex-direction: column; gap: 2vh; }
+  .item { font-size: 5.2vmin; line-height: 1.2; display: flex; gap: 2.5vw; align-items: baseline; }
+  .when { font-weight: 700; color: var(--accent); flex: 0 0 25vmin; }
+  .when.tomorrow { color: var(--soft); }
+  .time { color: var(--soft); }
+
+  /* Nacht */
+  .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
+  .night .big { font-size: 8vmin; }
+  .night .small { font-size: 5vmin; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<main id="day" class="screen hidden">
+  <div class="head">
+    <div id="weekday" class="weekday"></div>
+    <div id="part" class="part"></div>
+    <div id="date" class="date"></div>
+  </div>
+  <div class="body">
+    <div id="message" class="message"></div>
+    <div id="items" class="items"></div>
+  </div>
+</main>
+
+<main id="night" class="screen night hidden">
+  <div id="nightBig" class="big"></div>
+  <div id="nightSmall" class="small"></div>
+</main>
+
+<script>
+/* =====================================================================
+   INSTELLINGEN — dit is het enige deel dat je normaal aanpast
+   ===================================================================== */
+const params = new URLSearchParams(location.search);
+
+const CONFIG = {
+  // Adres van je Google Apps Script web-app (zie LEESMIJ.md).
+  // Je kunt het hier invullen, of beter: meegeven in het adres van de pagina
+  // als ?data=https://script.google.com/macros/s/.../exec
+  // (zo staat het niet in een openbaar bestand op GitHub).
+  // Niets ingevuld = voorbeeldgegevens tonen.
+  DATA_URL: params.get("data") || "",
+
+  // Dagdelen (uur waarop elk deel begint)
+  OCHTEND: 7,
+  MIDDAG: 12,
+  AVOND: 18,
+  NACHT: 22,          // van dit uur tot OCHTEND is het nachtscherm
+
+  TOON_DATUM: true,   // "4 december" klein onder het dagdeel
+  TOON_UUR: true,     // "om 14 uur" achter een afspraak
+  MAX_VANDAAG: 2,     // hoeveel afspraken van vandaag tonen
+  MAX_MORGEN: 1,      // hoeveel afspraken van morgen tonen
+
+  BERICHT_PREFIX: "Bericht:",   // agenda-titels die hiermee beginnen = bericht van de dag
+  STANDAARD_BERICHT: "",        // bericht als er niets in de agenda staat (mag leeg)
+
+  NACHT_GROOT: "Het is nacht.",
+  NACHT_KLEIN: "Je kunt rustig verder slapen.",
+
+  GEGEVENS_ELKE_MIN: 5,         // agenda ophalen elke x minuten
+  HERLAAD_PAGINA_ELKE_UUR: 6    // pagina volledig herladen (nieuwe versie ophalen)
+};
+/* ===================================================================== */
+
+const DAGEN = ["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
+const MAANDEN = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+
+// Testen: ?tijd=2026-12-04T20:30 zet de klok vast, ?demo=1 forceert voorbeeldgegevens
+const vasteTijd = params.get("tijd") ? new Date(params.get("tijd")) : null;
+function nu() { return vasteTijd ? new Date(vasteTijd) : new Date(); }
+
+let events = [];
+
+function startVanDag(d, plus = 0) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus); return x; }
+
+function voorbeeldGegevens() {
+  const n = nu();
+  const at = (plus, h, m = 0) => new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus, h, m).toISOString();
+  return [
+    { title: "Bericht: Liesbeth en de kinderen denken aan je.", start: at(0, 0), end: at(1, 0), allDay: true },
+    { title: "Jan komt op bezoek", start: at(0, 14), end: at(0, 16), allDay: false },
+    { title: "De kapster komt", start: at(1, 10, 30), end: at(1, 11, 30), allDay: false }
+  ];
+}
+
+function parse(list) {
+  return (list || []).map(e => ({ title: String(e.title || "").trim(), start: new Date(e.start), end: new Date(e.end), allDay: !!e.allDay }))
+                     .filter(e => e.title && !isNaN(e.start) && !isNaN(e.end));
+}
+
+function bewaar(list) { try { localStorage.setItem("dagscherm-data", JSON.stringify(list)); } catch (_) {} }
+function laadBewaard() { try { return JSON.parse(localStorage.getItem("dagscherm-data") || "null"); } catch (_) { return null; } }
+
+async function haalGegevens() {
+  if (!CONFIG.DATA_URL || params.get("demo")) { events = parse(voorbeeldGegevens()); return; }
+  try {
+    const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const json = await r.json();
+    events = parse(json.events);
+    bewaar(json.events);
+  } catch (err) {
+    // Geen internet of fout: toon de laatst gekende gegevens
+    const oud = laadBewaard();
+    if (oud) events = parse(oud);
+  }
+}
+
+function dagdeel(h) {
+  if (h >= CONFIG.NACHT || h < CONFIG.OCHTEND) return "nacht";
+  if (h < CONFIG.MIDDAG) return "ochtend";
+  if (h < CONFIG.AVOND) return "middag";
+  return "avond";
+}
+
+function uur(d) {
+  const m = d.getMinutes();
+  return "om " + d.getHours() + (m ? "." + String(m).padStart(2, "0") : "") + " uur";
+}
+
+function opDag(e, dagStart) {
+  const dagEind = startVanDag(dagStart, 1);
+  return e.start < dagEind && e.end > dagStart;
+}
+
+function render() {
+  const n = nu();
+  const deel = dagdeel(n.getHours());
+  const day = document.getElementById("day");
+  const night = document.getElementById("night");
+
+  if (deel === "nacht") {
+    day.classList.add("hidden"); night.classList.remove("hidden");
+    document.getElementById("nightBig").textContent = CONFIG.NACHT_GROOT;
+    document.getElementById("nightSmall").textContent = CONFIG.NACHT_KLEIN;
+    return;
+  }
+  night.classList.add("hidden"); day.classList.remove("hidden");
+
+  document.getElementById("weekday").textContent = DAGEN[n.getDay()];
+  document.getElementById("part").textContent = deel;
+  const dateEl = document.getElementById("date");
+  dateEl.textContent = CONFIG.TOON_DATUM ? n.getDate() + " " + MAANDEN[n.getMonth()] : "";
+
+  const vandaag = startVanDag(n), morgen = startVanDag(n, 1);
+  const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.toLowerCase());
+
+  // Bericht: het meest recent gestarte bericht dat nu geldt
+  const berichten = events.filter(e => isBericht(e) && e.start <= n && e.end > n).sort((a, b) => b.start - a.start);
+  const tekst = berichten.length ? berichten[0].title.slice(CONFIG.BERICHT_PREFIX.length).trim() : CONFIG.STANDAARD_BERICHT;
+  document.getElementById("message").textContent = tekst;
+
+  // Afspraken: vandaag (nog niet voorbij) en morgen
+  const gewoon = events.filter(e => !isBericht(e)).sort((a, b) => a.start - b.start);
+  const vandaagLijst = gewoon.filter(e => opDag(e, vandaag) && e.end > n).slice(0, CONFIG.MAX_VANDAAG);
+  const morgenLijst = gewoon.filter(e => opDag(e, morgen) && !opDag(e, vandaag)).slice(0, CONFIG.MAX_MORGEN);
+
+  const items = document.getElementById("items");
+  items.innerHTML = "";
+  const voegToe = (label, e, klasse) => {
+    const row = document.createElement("div"); row.className = "item";
+    const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
+    const t = document.createElement("span"); t.textContent = e.title;
+    row.append(w, t);
+    if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); row.append(tm); }
+    items.append(row);
+  };
+  vandaagLijst.forEach(e => voegToe("Vandaag", e, "today"));
+  morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  items.classList.toggle("hidden", items.children.length === 0);
+}
+
+(async function start() {
+  await haalGegevens();
+  render();
+  setInterval(render, 30 * 1000);
+  setInterval(async () => { await haalGegevens(); render(); }, CONFIG.GEGEVENS_ELKE_MIN * 60 * 1000);
+  setTimeout(() => location.reload(), CONFIG.HERLAAD_PAGINA_ELKE_UUR * 3600 * 1000);
+})();
+</script>
+</body>
+</html>
