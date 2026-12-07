@@ -67,9 +67,18 @@
   .time { color: var(--soft); }
   .title { font-size: calc(6.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
   /* Voorbije afspraken van vandaag: grijs, kleiner, met vinkje */
-  .item.past .when { color: var(--soft); }
-  .item.past .title { font-size: calc(5vmin * var(--s)); font-weight: 400; color: var(--soft); }
-  .item.past .photo { opacity: 0.5; }
+  .item.past { opacity: 0.55; }
+  .item.past .meta { font-size: calc(3.6vmin * var(--s)); }
+  .item.past .when { color: var(--soft); font-weight: 600; }
+  .item.past .title { font-size: calc(4.2vmin * var(--s)); font-weight: 400; color: var(--soft); }
+  .item.past .photo { width: calc(9vmin * var(--s)); height: calc(9vmin * var(--s)); filter: grayscale(1); margin: 0 calc(2.5vmin * var(--s)); }
+  /* Komende afspraken van vandaag: groter en voller, zodat ze eruit springen */
+  .item.today .title { font-size: calc(7.5vmin * var(--s)); font-weight: 700; }
+  .item.today .meta { font-size: calc(5vmin * var(--s)); }
+  /* Afspraak van morgen: iets kleiner dan vandaag */
+  .item.tomorrow .title { font-size: calc(5.5vmin * var(--s)); }
+  .item.tomorrow .meta { font-size: calc(4vmin * var(--s)); }
+  .item.tomorrow .photo { width: calc(11vmin * var(--s)); height: calc(11vmin * var(--s)); margin: 0 calc(1.5vmin * var(--s)); }
 
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
@@ -318,7 +327,7 @@ function render() {
   const items = document.getElementById("items");
   items.innerHTML = "";
   const voegToe = (label, e, klasse) => {
-    const row = document.createElement("div"); row.className = "item" + (klasse === "past" ? " past" : "") + (klasse === "tomorrow" ? " tomorrow" : "");
+    const row = document.createElement("div"); row.className = "item " + klasse;
     const zorg = isZorg(e);
     const fotos = zorg ? [] : fotosVoor(e.title);
     if (zorg) { const c = document.createElement("div"); c.className = "photo cross"; c.innerHTML = KRUIS; row.append(c); }
