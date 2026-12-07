@@ -127,7 +127,8 @@ const CONFIG = {
   OCHTEND: 7,
   MIDDAG: 12,
   AVOND: 18,
-  NACHT: 22,          // van dit uur tot OCHTEND is het nachtscherm
+  NACHT: 22,          // van dit uur tot OCHTEND is het nachtscherm (als TOON_NACHTSCHERM aan staat)
+  TOON_NACHTSCHERM: false, // false = ook 's nachts gewoon het dagscherm tonen
 
   TOON_DAGDEEL: false, // "ochtend/middag/avond" onder de dag tonen
   TOON_DATUM: true,   // "4 december" klein onder de dag
@@ -260,7 +261,7 @@ function render() {
   const day = document.getElementById("day");
   const night = document.getElementById("night");
 
-  if (deel === "nacht") {
+  if (deel === "nacht" && CONFIG.TOON_NACHTSCHERM) {
     day.classList.add("hidden"); night.classList.remove("hidden");
     document.getElementById("nightBig").textContent = CONFIG.NACHT_GROOT;
     document.getElementById("nightSmall").textContent = CONFIG.NACHT_KLEIN;
