@@ -343,12 +343,12 @@ function render() {
     const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
     meta.append(w);
     if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); meta.append(tm); }
-    const t = document.createElement("div"); t.className = "title"; t.textContent = zorg ? zorgTitel(e) : e.title;
+    const t = document.createElement("div"); t.className = "title"; t.textContent = zorg ? zorgTitel(e, klasse, n) : e.title;
     tekst.append(meta, t);
     row.append(tekst);
     items.append(row);
   };
-  voorbij.forEach(e => voegToe("Geweest \u2713", e, "past"));
+  voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
   komend.forEach(e => voegToe("Vandaag", e, "today"));
   morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
   const eersteMorgen = items.querySelector(".item.tomorrow");
@@ -391,9 +391,10 @@ function verjaardagZin(p, vandaag) {
 }
 
 const KRUIS = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M38 12h24a4 4 0 0 1 4 4v22h22a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H66v22a4 4 0 0 1-4 4H38a4 4 0 0 1-4-4V62H12a4 4 0 0 1-4-4V42a4 4 0 0 1 4-4h22V16a4 4 0 0 1 4-4z"/></svg>';
-// "Verpleging: Sofie" → "Sofie komt" (zonder naam: "Thuisverpleging")
-function zorgTitel(e) {
+// "Verpleging: Sofie" → "Sofie komt" / "Sofie is al geweest" (zonder naam: "Thuisverpleging ...")
+function zorgTitel(e, klasse, n) {
   const naam = e.title.slice(CONFIG.VERPLEGING_PREFIX.length).replace(/^[\s:\-–]+/, "").trim();
+  if (klasse === "past") return naam ? naam + " is al geweest" : "Is al geweest";
   return naam ? naam + " komt" : "Thuisverpleging";
 }
 
